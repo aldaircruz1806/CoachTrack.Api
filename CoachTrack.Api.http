@@ -1,6 +1,71 @@
-@CoachTrack.Api_HostAddress = http://localhost:5005
+@host = http://localhost:5199
 
-GET {{CoachTrack.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### 1. PUERTA CERRADA: Sin token (debe dar 401 Unauthorized)
+GET {{host}}/api/rutinas
 
-###
+### 2. Login como Coach (Aldair)
+# @name loginCoach
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "coach@gym.com",
+  "password": "123"
+}
+
+### 3. Login como Cliente (Erik)
+# @name loginErik
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "erik@gym.com",
+  "password": "123"
+}
+
+### 4. Coach lista clientes (debe dar 200 con Erik y William)
+GET {{host}}/api/clientes
+Authorization: Bearer {{loginCoach.response.body.$.token}}
+
+### 5. PUERTA CERRADA (Rol): Erik intenta listar clientes (debe dar 403 Forbidden)
+GET {{host}}/api/clientes
+Authorization: Bearer {{loginErik.response.body.$.token}}
+
+### 6. PUERTA CERRADA (Identidad): Erik pide sus rutinas (debe dar 200 y SOLO la suya)
+GET {{host}}/api/rutinas
+Authorization: Bearer {{loginErik.response.body.$.token}}
+
+### 7. PUERTA CERRADA (Aislamiento): Erik pide la rutina #2 de William (debe dar 404 Not Found)
+GET {{host}}/api/rutinas/2
+Authorization: Bearer {{loginErik.response.body.$.token}}
+
+### 8. PUERTA CERRADA (Rol): Erik intenta crear rutina (debe dar 403 Forbidden)
+POST {{host}}/api/rutinas
+Authorization: Bearer {{loginErik.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "clienteId": 2,
+  "titulo": "Intento ilegal",
+  "objetivo": "Probar 403"
+}
+
+### 9. REGLA DE DOMINIO: Erik intenta brincar ejercicio #1 de Pendiente (0) a Completado (2) (debe dar 409 Conflict)
+PUT {{host}}/api/ejercicios/1
+Authorization: Bearer {{loginErik.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "pesoKg": 85,
+  "estado": 2
+}
+
+### 10. TRANSICIÓN VÁLIDA: Erik pasa ejercicio #1 de Pendiente (0) a EnProgreso (1) (debe dar 200 OK)
+PUT {{host}}/api/ejercicios/1
+Authorization: Bearer {{loginErik.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "pesoKg": 85,
+  "estado": 1
+}
