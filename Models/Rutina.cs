@@ -15,9 +15,10 @@ public class Rutina
     public string Titulo { get; set; } = string.Empty;
     public string Objetivo { get; set; } = string.Empty;
     public EstadoRutina Estado { get; set; } = EstadoRutina.Activa;
-    public DateTime ModificadoEnUtc { get; set; } = DateTime.UtcNow;
+    public DateTime ModificadoEnUtc { get; set; } = DateTime.UtcNow; 
 
-    // Navegación
+    // Navegación 
     public Usuario? Cliente { get; set; }
     public List<Ejercicio> Ejercicios { get; set; } = new();
+
 }

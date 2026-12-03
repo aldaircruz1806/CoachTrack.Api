@@ -6,7 +6,7 @@ public static class DbInitializer // CLASE ESTÁTICA PARA SEMBRAR DATOS INICIALE
 {
     public static void Sembrar(CoachTrackContext db) 
     {
-        if (db.Usuarios.Any()) return;
+        if (db.Usuarios.Any()) return; //Si ya hay usuarios en la base de datos, no hace nada y sale del método
 
         var coach = new Usuario
         {

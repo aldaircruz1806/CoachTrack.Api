@@ -17,4 +17,7 @@ public class Ejercicio
     public double PesoKg { get; set; }
     public EstadoEjercicio Estado { get; set; } = EstadoEjercicio.Pendiente;
     public DateTime ModificadoEnUtc { get; set; } = DateTime.UtcNow;
+
+    //Falta agregar la propiedad de navegación a Rutina para poder acceder a la rutina desde el ejercicio
+    public Rutina? Rutina { get; set; }
 }

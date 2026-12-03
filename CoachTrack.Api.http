@@ -1,5 +1,5 @@
-@host = http://localhost:5199
-
+###@host = http://localhost:5199
+@host = https://coachtrack-api.onrender.com
 ### 1. PUERTA CERRADA: Sin token (debe dar 401 Unauthorized)
 GET {{host}}/api/rutinas
 

@@ -186,7 +186,7 @@ app.MapPost("/api/rutinas", async (RutinaCrearDto dto, ClaimsPrincipal user, Coa
     return Results.Created($"/api/rutinas/{rutina.Id}", MapearRutina(rutina));
 }).RequireAuthorization("SoloCoach"); // ENDPOINT PARA CREAR UNA NUEVA RUTINA (SOLO PARA COACH, NO PARA CLIENTES)
 
-// EDITAR RUTINA: Solo Coach
+// EDITAR RUTINA: Solo Coach (bloqueada si la rutina ya fue completada o cancelada)
 app.MapPut("/api/rutinas/{id:int}", async (int id, RutinaEditarDto dto, CoachTrackContext db) =>
 {
     var rutina = await db.Rutinas
@@ -196,6 +196,9 @@ app.MapPut("/api/rutinas/{id:int}", async (int id, RutinaEditarDto dto, CoachTra
 
     if (rutina is null)
         return Results.NotFound();
+
+    if (!ReglasDominio.RutinaEstaAbierta(rutina.Estado))
+        return Results.Conflict(new { mensaje = "No se puede modificar una rutina que ya fue completada o cancelada." });
 
     rutina.Titulo = dto.Titulo.Trim();
     rutina.Objetivo = dto.Objetivo.Trim();
@@ -218,12 +221,21 @@ app.MapDelete("/api/rutinas/{id:int}", async (int id, CoachTrackContext db) =>
     return Results.NoContent();
 }).RequireAuthorization("SoloCoach"); // ENDPOINT PARA ELIMINAR UNA RUTINA EXISTENTE (SOLO PARA COACH, NO PARA CLIENTES)
 
-// AGREGAR EJERCICIO A RUTINA: Solo Coach
+// AGREGAR EJERCICIO A RUTINA: Solo Coach (bloqueado en rutinas cerradas y valida peso/series/reps)
 app.MapPost("/api/rutinas/{rutinaId:int}/ejercicios", async (int rutinaId, EjercicioCrearDto dto, CoachTrackContext db) =>
 {
     var rutina = await db.Rutinas.FindAsync(rutinaId);
     if (rutina is null)
         return Results.NotFound();
+
+    if (!ReglasDominio.RutinaEstaAbierta(rutina.Estado))
+        return Results.Conflict(new { mensaje = "No se pueden agregar ejercicios a una rutina que ya fue completada o cancelada." });
+
+    if (!ReglasDominio.EsPesoValido(dto.PesoKg))
+        return Results.BadRequest(new { mensaje = $"El peso debe estar entre {ReglasDominio.PesoMinimoKg} y {ReglasDominio.PesoMaximoKg} kg." });
+
+    if (!ReglasDominio.EsCantidadPositiva(dto.Series) || !ReglasDominio.EsCantidadPositiva(dto.Repeticiones))
+        return Results.BadRequest(new { mensaje = "Las series y repeticiones deben ser mayores a 0." });
 
     var ejercicio = new Ejercicio
     {
@@ -243,7 +255,7 @@ app.MapPost("/api/rutinas/{rutinaId:int}/ejercicios", async (int rutinaId, Ejerc
     return Results.Created($"/api/ejercicios/{ejercicio.Id}", MapearEjercicio(ejercicio));
 }).RequireAuthorization("SoloCoach");
 
-// EDITAR EJERCICIO: Coach edita todo; Cliente solo estado y pesoKg (y solo de sus rutinas)
+// EDITAR EJERCICIO: Coach edita todo; Cliente solo estado y pesoKg (solo si la rutina está abierta y es suya)
 app.MapPut("/api/ejercicios/{id:int}", async (int id, EjercicioEditarDto dto, ClaimsPrincipal user, CoachTrackContext db) =>
 {
     var ejercicio = await db.Ejercicios.FindAsync(id);
@@ -260,6 +272,13 @@ app.MapPut("/api/ejercicios/{id:int}", async (int id, EjercicioEditarDto dto, Cl
     if (!esCoach && rutina.ClienteId != usuarioId)
         return Results.NotFound();
 
+    // Bloquea interacción si la rutina ya fue completada o cancelada
+    if (!ReglasDominio.RutinaEstaAbierta(rutina.Estado))
+        return Results.Conflict(new { mensaje = "No se puede interactuar con una rutina que ya fue completada o cancelada." });
+
+    if (dto.PesoKg.HasValue && !ReglasDominio.EsPesoValido(dto.PesoKg.Value))
+        return Results.BadRequest(new { mensaje = $"El peso debe estar entre {ReglasDominio.PesoMinimoKg} y {ReglasDominio.PesoMaximoKg} kg." });
+
     if (!ReglasDominio.PuedeCambiarEstado(ejercicio.Estado, dto.Estado))
     {
         return Results.Conflict(new
@@ -270,6 +289,12 @@ app.MapPut("/api/ejercicios/{id:int}", async (int id, EjercicioEditarDto dto, Cl
 
     if (esCoach)
     {
+        if (dto.Series.HasValue && !ReglasDominio.EsCantidadPositiva(dto.Series.Value))
+            return Results.BadRequest(new { mensaje = "Las series deben ser mayores a 0." });
+
+        if (dto.Repeticiones.HasValue && !ReglasDominio.EsCantidadPositiva(dto.Repeticiones.Value))
+            return Results.BadRequest(new { mensaje = "Las repeticiones deben ser mayores a 0." });
+
         if (!string.IsNullOrWhiteSpace(dto.Nombre)) ejercicio.Nombre = dto.Nombre.Trim();
         if (dto.Series.HasValue) ejercicio.Series = dto.Series.Value;
         if (dto.Repeticiones.HasValue) ejercicio.Repeticiones = dto.Repeticiones.Value;
@@ -284,12 +309,16 @@ app.MapPut("/api/ejercicios/{id:int}", async (int id, EjercicioEditarDto dto, Cl
     return Results.Ok(MapearEjercicio(ejercicio));
 }).RequireAuthorization(); // ENDPOINT PARA EDITAR UN EJERCICIO EXISTENTE (COACH PUEDE EDITAR TODO, CLIENTE SOLO ESTADO Y PESO, Y SOLO DE SUS RUTINAS)
 
-// ELIMINAR EJERCICIO: Solo Coach
+// ELIMINAR EJERCICIO: Solo Coach (bloqueado si la rutina ya está cerrada)
 app.MapDelete("/api/ejercicios/{id:int}", async (int id, CoachTrackContext db) =>
 {
     var ejercicio = await db.Ejercicios.FindAsync(id);
     if (ejercicio is null)
         return Results.NotFound();
+
+    var rutina = await db.Rutinas.FindAsync(ejercicio.RutinaId);
+    if (rutina is not null && !ReglasDominio.RutinaEstaAbierta(rutina.Estado))
+        return Results.Conflict(new { mensaje = "No se pueden eliminar ejercicios de una rutina que ya fue completada o cancelada." });
 
     db.Ejercicios.Remove(ejercicio);
     await db.SaveChangesAsync();
@@ -297,5 +326,3 @@ app.MapDelete("/api/ejercicios/{id:int}", async (int id, CoachTrackContext db) =
 }).RequireAuthorization("SoloCoach"); // ENDPOINT PARA ELIMINAR UN EJERCICIO EXISTENTE (SOLO PARA COACH, NO PARA CLIENTES)
 
 app.Run(); // INICIA EL SERVIDOR WEB (Kestrel) Y ESCUCHA PETICIONES HTTP
-
-// RESUMEN DE TODO: 
