@@ -19,5 +19,5 @@ public class Ejercicio
     public DateTime ModificadoEnUtc { get; set; } = DateTime.UtcNow;
 
     //Falta agregar la propiedad de navegación a Rutina para poder acceder a la rutina desde el ejercicio
-    public Rutina? Rutina { get; set; }
+    
 }
